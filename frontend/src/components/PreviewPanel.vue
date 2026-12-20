@@ -1,21 +1,22 @@
 <template>
   <div>
-    <div class="desc" @click="tips">
+    <button type="button" class="desc tone-touch-target" @click="tips">
       <span>{{ desc }}</span>
-      <nut-icon name="tips"></nut-icon>
-    </div>
-    <ul class="preview-list">
+      <nut-icon name="tips" aria-hidden="true"></nut-icon>
+    </button>
+    <ul class="preview-list tone-tabular">
       <li v-for="platform in platformList" :key="platform.name">
         <div class="infos">
           <div>
-            <img :src="platform.icon" class="auto-reverse" />
+            <img :src="platform.icon" alt="" class="auto-reverse" />
           </div>
           <p>{{ platform.name }}</p>
         </div>
 
         <div class="actions">
           <button
-            class="copy-sub-link"
+            type="button"
+            class="copy-sub-link tone-touch-target"
             :aria-label="t('subPage.actions.openTarget', { name: platform.name })"
             :title="t('subPage.actions.openTarget', { name: platform.name })"
             @click.stop="targetOpen(platform.path)"
@@ -23,11 +24,12 @@
             <svg-icon
               name="view"
               class="action-icon"
-              color="var(--comment-text-color)"
+              color="currentColor"
             />
           </button>
           <button
-            class="copy-sub-link"
+            type="button"
+            class="copy-sub-link tone-touch-target"
             :aria-label="t('subPage.actions.copyTarget', { name: platform.name })"
             :title="t('subPage.actions.copyTarget', { name: platform.name })"
             @click.stop="targetCopy(platform.path)"
@@ -35,7 +37,7 @@
             <svg-icon
               name="copy"
               class="action-icon"
-              color="var(--comment-text-color)"
+              color="currentColor"
             />
           </button>
         </div>
@@ -54,7 +56,7 @@
   import { useHostAPI } from '@/hooks/useHostAPI';
   import { storeToRefs } from "pinia";
   import { useSettingsStore } from '@/store/settings';
-  import { getDownloadLink } from '@/utils/downloadLink';
+  import { getDownloadLinkInfo, type DownloadLinkInfo } from '@/utils/downloadLink';
   import { DOWNLOAD_TARGET_OPTIONS } from '@/constants/subscriptionTargets';
   import { useI18n } from 'vue-i18n';
 
@@ -129,10 +131,10 @@
       sourceName: name,
     });
   }
-  const getRealUrl = async (path: PlatformPath) => {
-    if (url) return getUrl(path);
+  const getRealLink = async (path: PlatformPath): Promise<DownloadLinkInfo> => {
+    if (url) return { url: getUrl(path) };
     // 失败时抛出异常，不回退到不带下载 token 的链接
-    return getDownloadLink(type, name, path || undefined);
+    return getDownloadLinkInfo(type, name, path || undefined);
   };
   const notifyLinkFailed = (e: unknown) => {
     // HTTP 错误已由请求拦截器提示，这里只补充后端未返回链接的情况
@@ -144,7 +146,7 @@
     const pendingWindow = window.open('about:blank', '_blank');
     let realUrl: string;
     try {
-      realUrl = await getRealUrl(path);
+      realUrl = (await getRealLink(path)).url;
     } catch (e) {
       pendingWindow?.close();
       notifyLinkFailed(e);
@@ -166,17 +168,18 @@
     window.open(nextUrl, '_blank');
   };
   const targetCopy = async (path: PlatformPath) => {
-    let url: string;
+    let copiedUrl: string;
     try {
-      url = await getRealUrl(path);
+      const link = await getRealLink(path);
+      copiedUrl = link.importUrl || link.url;
     } catch (e) {
       notifyLinkFailed(e);
       return;
     }
     if (isSupported) {
-      await copy(url);
+      await copy(copiedUrl);
     } else {
-      await copyFallback(url);
+      await copyFallback(copiedUrl);
     }
     showNotify({ title: notify });
   };
@@ -199,10 +202,32 @@
 
 <style lang="scss" scoped>
   .desc {
+    width: 100%;
     display: flex;
     justify-content: center;
     align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--tone-radius-sm);
+    background: transparent;
     cursor: pointer;
+    color: var(--tone-ink-muted);
+    font: inherit;
+    font-size: var(--tone-text-sm);
+    font-variant-numeric: tabular-nums;
+    transition: background-color var(--tone-dur-control) var(--tone-ease-out),
+      color var(--tone-dur-control) var(--tone-ease-out);
+
+    &:hover {
+      background: var(--tone-bg-subtle);
+      color: var(--tone-ink);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--tone-shadow-focus);
+    }
   }
   .preview-list {
     flex: 1;
@@ -220,26 +245,28 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      padding: 6px 4px;
 
       &:not(:last-child) {
-        border-bottom: 1px solid var(--divider-color);
+        border-bottom: 1px solid var(--tone-border);
       }
 
       .infos {
         flex: 1;
-        padding: 3px 0;
+        padding: 2px 0;
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: 8px;
 
         div {
-          width: 32px;
+          width: 30px;
           aspect-ratio: 1;
         }
 
         p {
-          font-size: 14px;
-          color: var(--second-text-color);
+          font-size: var(--tone-text-caption);
+          font-weight: 500;
+          color: var(--tone-ink);
         }
       }
 
@@ -250,16 +277,42 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
-        font-size: 20px;
+        gap: 10px;
+        font-size: 18px;
 
         > button {
           background-color: transparent;
           border: none;
+          border-radius: var(--tone-radius-sm);
+          width: 32px;
+          height: 32px;
           padding: 0;
+          color: var(--tone-ink-muted);
           cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          transition: background-color var(--tone-dur-control) var(--tone-ease-out),
+            color var(--tone-dur-control) var(--tone-ease-out);
+
+          &:hover {
+            background: var(--tone-bg-subtle);
+            color: var(--tone-ink);
+          }
+
+          &:focus-visible {
+            outline: none;
+            box-shadow: var(--tone-shadow-focus);
+          }
         }
       }
+    }
+  }
+
+  @media (pointer: coarse), (max-width: 767px) {
+    .preview-list > li .actions > button {
+      width: 44px;
+      height: 44px;
     }
   }
 </style>

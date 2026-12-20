@@ -101,24 +101,42 @@ const localized = (english: string, chinese?: string) => locale.value.startsWith
 <style lang="scss" scoped>
 .script-action {
   width: 100%;
+
+  :deep(.nut-input),
+  :deep(.nut-textarea) {
+    background: var(--tone-bg-subtle);
+    border: 1px solid var(--tone-border-control-soft, var(--tone-border));
+    border-radius: var(--tone-radius-md);
+    padding: 6px 10px;
+    color: var(--tone-ink);
+    transition: border-color var(--tone-dur-control) var(--tone-ease-out),
+      box-shadow var(--tone-dur-control) var(--tone-ease-out);
+
+    &:focus-within {
+      border-color: var(--tone-primary);
+      box-shadow: var(--tone-shadow-focus);
+      background: var(--tone-bg-surface);
+    }
+  }
 }
 
 .script-description,
 .script-compatibility,
 .script-unavailable {
-  color: var(--comment-text-color);
-  font-size: 12px;
+  color: var(--tone-ink-muted);
+  font-size: var(--tone-text-xs);
   line-height: 1.5;
   margin: 0 0 8px;
 }
 
 .script-compatibility {
-  color: var(--primary-color);
+  color: var(--tone-ink-secondary);
+  font-weight: 500;
 }
 
 .options-label {
-  color: var(--second-text-color);
-  font-size: 12px;
+  color: var(--tone-ink-secondary);
+  font-size: var(--tone-text-xs);
   margin-right: 12px;
 }
 </style>

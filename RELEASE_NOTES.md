@@ -1,28 +1,14 @@
-# v1.1.0
+# v1.3.1
 
-Safer and faster first deployment for Sub-Store Cloudflare.
+Zero production dependency vulnerabilities, up-to-date Worker types, and zero Worker lint warnings.
 
 ## Highlights
 
-- Fixes a Deploy to Cloudflare security footgun where public placeholder values from the root `.dev.vars.example` could appear as already-filled required secrets.
-- Rebuilds the Chinese and English README files around a three-step Deploy Button path and a clear install-method decision table.
-- Adds `pnpm run tokens:generate` for cross-platform admin and download token generation.
-- Adds a guided `pnpm run install:cloudflare` flow for human terminals.
-- Adds `pnpm run install:quick` for an intentional empty deployment configured later in the browser.
-- Keeps Agent installs safe: a missing private setup in a non-interactive environment stops before example URLs can be deployed.
-- Adds a first-run admin checklist for Source → Collection → client link.
-- Adds dedicated quick-start and upgrade guides covering repository copies, Workers Builds, D1 migrations, backup, verification, and rollback.
-- Adds installer helper tests and a deployment-experience release gate.
+- **Zero Audit Vulnerabilities**: Upgraded `vue` (`^3.5.48`), `vue-i18n` (`^11.5.2`, with `legacy: false`), `axios` (`^1.22.0`), `js-yaml` (`^4.3.3`), and `hono` (`^4.13.27`), plus patched transitive overrides in `pnpm-workspace.yaml` (`brace-expansion`, `follow-redirects`, `glob`, `minimatch`, `nanoid`, `postcss`, `semver`, `source-map-js`). `pnpm audit --prod` now reports `No known vulnerabilities found` (down from 60).
+- **Workspace, Types & Lint Clean**: Removed duplicate `cloudflare/pnpm-workspace.yaml` so `types:check` uses the single root lockfile with zero Wrangler version drift, and resolved all 81 `oxlint` warnings down to `0 warnings, 0 errors`.
+- **Clean Repo Hygiene**: Added `.tone/` to root `.gitignore`.
+- **Verification**: Full checks passing (`check:worker`, 87/87 Worker tests, `check:frontend`, `check:audit`, `check:runtime`, `check:module-format`, `check:worker-contract`, `check:scripts`, `check:open-source`, `check:docs`, `check:deploy-experience`, `check:deploy-config`).
 
 ## Upgrade
 
-Keep the existing Worker, D1 database, and Worker Secrets. Update the repository and deploy normally:
-
-```bash
-git pull --ff-only
-pnpm run install:cloudflare
-```
-
-Deploy Button repository copies do not receive upstream releases automatically. See `docs/upgrading.md` before merging upstream into a deployed copy.
-
-No new D1 migration is required for v1.1.0.
+No new D1 migration is required for v1.3.1. Keep your existing Worker, D1 database, and Worker Secrets, pull `main`, and redeploy normally.

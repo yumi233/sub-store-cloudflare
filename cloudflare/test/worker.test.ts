@@ -279,7 +279,7 @@ describe("Worker and D1 integration", () => {
         }],
         collections: [{
           id: "test-collection",
-          name: "Test Collection",
+          name: "测试集合",
           sourceIds: ["test-local"],
           templateId: "test-template",
           enabled: true,
@@ -300,6 +300,24 @@ describe("Worker and D1 integration", () => {
     expect(download.status).toBe(200);
     expect(download.headers.get("content-type")).toContain("text/yaml");
     expect(await download.text()).toContain("Test Node");
+
+    const shadowrocketLinkResponse = await workerRequest(
+      "/api/link/collection/test-collection?target=shadowrocket",
+    );
+    const shadowrocketData = await jsonObject(shadowrocketLinkResponse);
+    const expectedDownloadUrl = `https://downloads.example.com/download/collection/test-collection/shadowrocket?token=${DOWNLOAD_TOKEN}`;
+    expect(getPath(shadowrocketData, "data", "url")).toBe(expectedDownloadUrl);
+    expect(getPath(shadowrocketData, "data", "subscriptionUrl")).toBe(expectedDownloadUrl);
+    const shadowrocketImportUrl = String(getPath(shadowrocketData, "data", "importUrl"));
+    const [encodedUrl, encodedRemark] = shadowrocketImportUrl.split("#");
+    expect(atob(encodedUrl.slice("sub://".length))).toBe(expectedDownloadUrl);
+    expect(decodeURIComponent(encodedRemark)).toBe("测试集合");
+
+    const mihomoLinkResponse = await workerRequest(
+      "/api/link/collection/test-collection?target=mihomo",
+    );
+    const mihomoData = await jsonObject(mihomoLinkResponse);
+    expect(getPath(mihomoData, "data", "importUrl")).toBeUndefined();
   });
 
   it("rejects oversized API bodies", async () => {
@@ -482,27 +500,30 @@ describe("admin and download auth hardening", () => {
   });
 });
 
-describe("share expiry validation", () => {
-  async function newShare() {
-    await createSource({ id: "expiry-source", content: "trojan://password@example.com:443#Expiry%20Node", allowExisting: true });
-    const create = await workerRequest("/api/shares", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ resourceType: "source", resourceId: "expiry-source", target: "json", expiresIn: 3600 }),
-    });
-    expect(create.status).toBe(200);
-    const grant = getPath(await jsonObject(create), "data") as Record<string, unknown>;
-    expect(typeof grant.expiresAt).toBe("number");
-    return String(grant.id);
-  }
+async function newExpiryShare() {
+  await createSource({ id: "expiry-source", content: "trojan://password@example.com:443#Expiry%20Node", allowExisting: true });
+  const create = await workerRequest("/api/shares", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ resourceType: "source", resourceId: "expiry-source", target: "json", expiresIn: 3600 }),
+  });
+  expect(create.status).toBe(200);
+  const grant = getPath(await jsonObject(create), "data") as Record<string, unknown>;
+  expect(typeof grant.expiresAt).toBe("number");
+  return String(grant.id);
+}
 
-  function patchShare(id: string, body: Record<string, unknown>) {
-    return workerRequest(`/api/shares/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  }
+function patchExpiryShare(id: string, body: Record<string, unknown>) {
+  return workerRequest(`/api/shares/${id}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("share expiry validation", () => {
+  const newShare = newExpiryShare;
+  const patchShare = patchExpiryShare;
 
   it("rejects past, non-numeric, zero and too-distant expiresAt values", async () => {
     const id = await newShare();

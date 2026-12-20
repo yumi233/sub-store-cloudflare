@@ -62,7 +62,7 @@ export const apiRoutes = new Hono<{ Bindings: SubStoreEnv }>();
 type JsonMap = Record<string, unknown>;
 type ApiContext = Context<{ Bindings: SubStoreEnv }>;
 
-const FRONTEND_VERSION = "1.1.0";
+const FRONTEND_VERSION = "1.3.1";
 const MAX_REQUEST_CONCURRENCY = 6;
 const MAX_SHARE_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 apiRoutes.use("*", async (c, next) => {
@@ -180,7 +180,7 @@ apiRoutes.delete("/sources/:name", async (c) => {
     c.env,
     "source",
     existing.id,
-    existing as unknown as JsonMap,
+    existing,
     [
       c.env.DB.prepare("DELETE FROM sources WHERE id = ?").bind(existing.id),
       deleteResourceGrantsStatement(c.env, "source", existing.id),
@@ -232,7 +232,7 @@ apiRoutes.delete("/collections/:name", async (c) => {
     c.env,
     "collection",
     existing.id,
-    existing as unknown as JsonMap,
+    existing,
     [
       c.env.DB.prepare("DELETE FROM collections WHERE id = ?").bind(existing.id),
       deleteResourceGrantsStatement(c.env, "collection", existing.id),
@@ -274,7 +274,7 @@ apiRoutes.delete("/templates/:name", async (c) => {
       c.env,
       "template",
       existing.id,
-      existing as unknown as JsonMap,
+      existing,
       c.env.DB.prepare("DELETE FROM templates WHERE id = ?").bind(existing.id),
     );
     return success(c, { deleted: true });
@@ -328,7 +328,7 @@ apiRoutes.delete("/shares/:id", async (c) => {
     c.env,
     "share",
     snapshot.id,
-    snapshot as unknown as JsonMap,
+    snapshot,
     c.env.DB.prepare("DELETE FROM download_grants WHERE id = ?").bind(snapshot.id),
   );
   return success(c, { deleted: true });
@@ -350,15 +350,15 @@ apiRoutes.post("/recycle-bin/:id/restore", async (c) => {
     let restore: D1PreparedStatement;
     if (entry.resourceType === "source") {
       if (await getSource(c.env, entry.resourceId)) return failed(c, "Source id already exists", 409);
-      restore = (await prepareSourceUpsert(c.env, entry.snapshot as Partial<SourceRecord>, { createdAt })).statement;
+      restore = (await prepareSourceUpsert(c.env, entry.snapshot, { createdAt })).statement;
     } else if (entry.resourceType === "collection") {
       if (await getCollection(c.env, entry.resourceId)) return failed(c, "Collection id already exists", 409);
-      const validationError = await validateCollection(c.env, entry.snapshot as Partial<CollectionRecord>);
+      const validationError = await validateCollection(c.env, entry.snapshot);
       if (validationError) return failed(c, validationError, 409);
-      restore = (await prepareCollectionUpsert(c.env, entry.snapshot as Partial<CollectionRecord>, { createdAt })).statement;
+      restore = (await prepareCollectionUpsert(c.env, entry.snapshot, { createdAt })).statement;
     } else if (entry.resourceType === "template") {
       if (await getTemplate(c.env, entry.resourceId)) return failed(c, "Template id already exists", 409);
-      restore = (await prepareTemplateUpsert(c.env, entry.snapshot as Partial<TemplateRecord>, { createdAt })).statement;
+      restore = (await prepareTemplateUpsert(c.env, entry.snapshot, { createdAt })).statement;
     } else {
       if (await getDownloadGrant(c.env, entry.resourceId)) return failed(c, "Share id already exists", 409);
       restore = restoreDownloadGrantStatement(c.env, entry.snapshot);
@@ -423,14 +423,14 @@ apiRoutes.post("/preview/collection", async (c) => {
 apiRoutes.get("/link/source/:name", async (c) => {
   const sub = await getSource(c.env, c.req.param("name"));
   if (!sub) return failed(c, "Source not found", 404);
-  const link = buildDownloadLink(c, "source", sub.id);
+  const link = buildDownloadLink(c, "source", sub.id, sub.name);
   if (!link) return failed(c, "Unsupported target", 400);
   return success(c, link);
 });
 apiRoutes.get("/link/collection/:name", async (c) => {
   const collection = await getCollection(c.env, c.req.param("name"));
   if (!collection) return failed(c, "Collection not found", 404);
-  const link = buildDownloadLink(c, "collection", collection.id);
+  const link = buildDownloadLink(c, "collection", collection.id, collection.name);
   if (!link) return failed(c, "Unsupported target", 400);
   return success(c, link);
 });
@@ -634,7 +634,7 @@ function toSubscriptionCollection(input: JsonMap): SubscriptionCollection {
   };
 }
 
-function buildDownloadLink(c: ApiContext, kind: "source" | "collection", id: string) {
+function buildDownloadLink(c: ApiContext, kind: "source" | "collection", id: string, name: string) {
   const rawTarget = c.req.query("target");
   const target = normalizeDownloadTarget(rawTarget);
   if (rawTarget && !target) return undefined;
@@ -645,7 +645,21 @@ function buildDownloadLink(c: ApiContext, kind: "source" | "collection", id: str
     const value = c.req.query(key);
     if (value) url.searchParams.set(key, value);
   }
-  return { url: url.toString(), target: target || "auto", tokenIncluded: Boolean(c.env.SUB_STORE_PUBLIC_DOWNLOAD_TOKEN) };
+  const subscriptionUrl = url.toString();
+  return {
+    url: subscriptionUrl,
+    subscriptionUrl,
+    ...(target === "shadowrocket" ? { importUrl: buildShadowrocketLink(subscriptionUrl, name) } : {}),
+    target: target || "auto",
+    tokenIncluded: Boolean(c.env.SUB_STORE_PUBLIC_DOWNLOAD_TOKEN),
+  };
+}
+
+function buildShadowrocketLink(subscriptionUrl: string, remark: string) {
+  const bytes = new TextEncoder().encode(subscriptionUrl);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `sub://${btoa(binary)}#${encodeURIComponent(remark.trim() || "订阅")}`;
 }
 
 function getPublicBaseUrl(c: ApiContext) {
